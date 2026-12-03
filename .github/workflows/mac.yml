@@ -1,0 +1,39 @@
+name: mac
+# Arma la version para Mac (universal: Apple Silicon + Intel) con la fuente que esta como asset del release v1.0
+# y la sube a ese mismo release. Sin firma de Apple: se firma "ad hoc" para que arranque en Macs con chip M.
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NOMBRE: Zombi
+      ELECTRON: 45.6.0
+      FUENTE: fuente-zombi.zip
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: bajar la fuente
+        run: |
+          gh release download v1.0 -R "$GITHUB_REPOSITORY" -p "$FUENTE"
+          mkdir app && cd app && unzip -q "../$FUENTE" && ls
+      - name: armar
+        working-directory: app
+        run: |
+          npm i -D "electron@$ELECTRON" electron-builder@25
+          npx electron-builder --mac dir --universal \
+            -c.electronVersion="$ELECTRON" -c.mac.identity=null -c.mac.category=public.app-category.games \
+            -c.directories.output=salida
+          ls salida
+      - name: firmar ad hoc y comprimir
+        working-directory: app
+        run: |
+          APP=$(ls -d salida/mac-universal/*.app | head -1)
+          codesign --force --deep -s - "$APP"
+          codesign --verify --deep "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "../$NOMBRE-Mac.zip"
+          ls -la ..
+      - name: subir al release
+        run: gh release upload v1.0 "$NOMBRE-Mac.zip" -R "$GITHUB_REPOSITORY" --clobber
